@@ -1,0 +1,13 @@
+.venv/
+.cache/
+__pycache__/
+*.py[cod]
+.pytest_cache/
+*.pt
+*.pth
+*.ckpt
+*.log
+outputs*/
+2026-10-28 RE LA-A+B+C+D+normal/
+.DS_Store
+Thumbs.db
