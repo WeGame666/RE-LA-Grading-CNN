@@ -1,0 +1,206 @@
+<div align="center">
+
+# Endoscopic Los Angeles (LA) Grading of Reflux Esophagitis
+
+**Official PyTorch Implementation for Five-Class Endoscopic Severity Grading**
+
+[![Python](https://img.shields.io/badge/Python-3.9%2B-3776AB?logo=python&logoColor=white)](https://www.python.org/)
+[![PyTorch](https://img.shields.io/badge/PyTorch-2.0%2B-EE4C2C?logo=pytorch&logoColor=white)](https://pytorch.org/)
+[![Task](https://img.shields.io/badge/Task-5--Class%20LA%20Grading-117A65)](#overview)
+[![Validation](https://img.shields.io/badge/Protocol-Stratified%205--Fold%20CV-1B4F72)](#experimental-setup)
+[![License: MIT](https://img.shields.io/badge/License-MIT-F39C12.svg)](LICENSE)
+
+[Overview](#overview) · [Quick Start](#quick-start) · [Results](#experimental-results) · [Loss Curves](#training--validation-loss-curves) · [Confusion Matrices](#aggregated-confusion-matrices) · [Dataset](#dataset-structure)
+
+</div>
+
+---
+
+## Overview
+
+This repository provides the reproducible PyTorch codebase for automated endoscopic grading of **reflux esophagitis** into five categories based on the **Los Angeles (LA) classification**:
+
+`Normal (0)` · `LA A (1)` · `LA B (2)` · `LA C (3)` · `LA D (4)`
+
+We benchmark **five ImageNet-pretrained CNN backbones** (`EfficientNet-B0`, `ResNet-34`, `MobileNetV3-Large`, `DenseNet-121`, and `ResNet-18`) under a unified stratified **5-fold cross-validation** protocol (`40` training / `10` validation images per class per fold; `200` training / `50` validation per fold).
+
+---
+
+## Quick Start
+
+### 1. Install Dependencies
+```bash
+git clone <your-repo-url>
+cd LA_Classification
+pip install -r requirements.txt
+```
+> **Note:** Install `torch` and `torchvision` matching your local CUDA version from [pytorch.org](https://pytorch.org/get-started/locally/) if needed.
+
+### 2. Place Dataset
+Put the five class folders under `./2026-10-28 RE LA-A+B+C+D+normal/` (see [`data/README.md`](data/README.md)). Fixed 5-fold splits and fold-specific RGB normalization stats are already included in `data/splits/`.
+
+### 3. Run in One Command
+
+**Run a single backbone (`EfficientNet-B0`, 5-fold CV):**
+```bash
+python run_shared_validation.py --models efficientnet_b0 --tasks classification --gpu 0
+```
+
+**Run all five backbones (5-fold CV):**
+```bash
+python run_shared_validation.py --models efficientnet_b0 resnet34 mobilenet_v3_large densenet121 resnet18 --tasks classification --gpu 0
+```
+
+<details>
+<summary><b>Advanced Usage (Multi-GPU, Single Fold, Custom Stats & Unit Tests)</b></summary>
+
+<br>
+
+- **Multi-GPU execution (e.g., 2 GPUs):**
+  ```bash
+  python run_shared_validation.py --tasks classification --gpus 0 1
+  ```
+- **Sequential single-GPU execution (lower VRAM):**
+  ```bash
+  python run_shared_validation.py --tasks classification --parallel 1 --gpu 0
+  ```
+- **Train & evaluate a single fold:**
+  ```bash
+  python scripts/train.py --config configs/train40_shared_validation_5fold.yaml --model efficientnet_b0 --task-type classification --fold 1 --gpu 0
+  python scripts/test.py  --config configs/train40_shared_validation_5fold.yaml --model efficientnet_b0 --task-type classification --fold 1 --gpu 0
+  ```
+- **Recompute fold-specific RGB normalization stats (for custom data):**
+  ```bash
+  for fold in 1 2 3 4 5; do python compute_stats.py --config configs/train40_shared_validation_5fold.yaml --fold "$fold"; done
+  ```
+- **Run syntax check & unit tests:**
+  ```bash
+  python -m compileall -q .
+  python -m unittest discover -s tests -v
+  ```
+
+</details>
+
+---
+
+## Experimental Results
+
+### Overall Five-Fold Cross-Validation Performance
+
+| Model | Accuracy (%) | Precision (%) | F1 Score (%) | AUROC (%) | AP (%) |
+| :--- | :---: | :---: | :---: | :---: | :---: |
+| **EfficientNet-B0** | **79.20 ± 2.28** | **80.90 ± 2.57** | **79.00 ± 2.26** | **94.53 ± 2.27** | **85.11 ± 3.40** |
+| **ResNet-34** | 78.00 ± 5.10 | 78.90 ± 5.43 | 77.75 ± 5.23 | 92.62 ± 1.69 | 79.78 ± 4.44 |
+| **MobileNetV3-Large** | 77.60 ± 2.61 | 78.56 ± 3.02 | 77.50 ± 2.84 | 92.85 ± 1.46 | 80.20 ± 5.36 |
+| **DenseNet-121** | 77.20 ± 3.35 | 78.69 ± 3.69 | 77.03 ± 3.74 | 91.85 ± 2.11 | 79.46 ± 5.13 |
+| **ResNet-18** | 76.40 ± 4.10 | 77.35 ± 4.88 | 76.15 ± 4.72 | 93.06 ± 2.10 | 80.62 ± 5.16 |
+
+> *Note: Values are presented as mean ± SD across five folds. Bold values indicate the highest mean performance for each metric. Except for accuracy, all metrics are macro-averaged across the five classes. AUROC, area under the receiver operating characteristic curve; AP, average precision.*
+
+<details>
+<summary><b>Click to expand Class-wise Five-Fold Performance (Table 2: Normal / LA A / LA B / LA C / LA D)</b></summary>
+
+<br>
+
+| Model | LA Grade | Precision (%) | Recall (%) | Specificity (%) | F1 Score (%) |
+| :--- | :---: | :---: | :---: | :---: | :---: |
+| **EfficientNet-B0** | Normal | 84.37 ± 5.62 | 94.00 ± 8.94 | 95.50 ± 2.09 | 88.61 ± 4.46 |
+|  | LA A | 82.83 ± 12.18 | 74.00 ± 8.94 | 95.50 ± 3.71 | 77.10 ± 3.19 |
+|  | LA B | 81.44 ± 13.94 | 66.00 ± 11.40 | 95.50 ± 4.11 | 71.63 ± 6.67 |
+|  | LA C | 65.61 ± 7.17 | 74.00 ± 13.42 | 90.00 ± 3.54 | 68.86 ± 6.92 |
+|  | LA D | 90.22 ± 6.06 | 88.00 ± 8.37 | 97.50 ± 1.77 | 88.81 ± 4.56 |
+| **ResNet-34** | Normal | 82.21 ± 8.13 | 90.00 ± 7.07 | 95.00 ± 2.50 | 85.78 ± 6.51 |
+|  | LA A | 79.72 ± 15.45 | 68.00 ± 4.47 | 95.00 ± 4.68 | 72.82 ± 7.72 |
+|  | LA B | 75.28 ± 9.22 | 82.00 ± 8.37 | 93.00 ± 3.26 | 78.17 ± 6.96 |
+|  | LA C | 74.61 ± 13.20 | 66.00 ± 15.17 | 94.00 ± 3.79 | 69.13 ± 11.42 |
+|  | LA D | 82.67 ± 10.31 | 84.00 ± 15.17 | 95.50 ± 2.74 | 82.83 ± 10.92 |
+| **MobileNetV3-Large** | Normal | 81.17 ± 9.16 | 90.00 ± 7.07 | 94.50 ± 3.26 | 85.05 ± 6.35 |
+|  | LA A | 71.15 ± 6.32 | 74.00 ± 8.94 | 92.50 ± 1.77 | 72.44 ± 7.15 |
+|  | LA B | 71.68 ± 12.95 | 72.00 ± 10.95 | 92.00 ± 5.42 | 70.80 ± 6.90 |
+|  | LA C | 76.89 ± 6.40 | 66.00 ± 11.40 | 95.00 ± 1.77 | 70.63 ± 7.85 |
+|  | LA D | 91.92 ± 7.92 | 86.00 ± 8.94 | 98.00 ± 2.09 | 88.60 ± 6.65 |
+| **DenseNet-121** | Normal | 82.47 ± 12.79 | 84.00 ± 5.48 | 95.00 ± 3.95 | 82.67 ± 6.12 |
+|  | LA A | 69.86 ± 8.20 | 74.00 ± 8.94 | 91.50 ± 4.18 | 71.19 ± 4.32 |
+|  | LA B | 72.24 ± 5.66 | 68.00 ± 20.49 | 93.50 ± 2.24 | 68.99 ± 11.80 |
+|  | LA C | 78.38 ± 14.66 | 72.00 ± 14.83 | 94.00 ± 5.18 | 73.27 ± 7.70 |
+|  | LA D | 90.51 ± 11.17 | 88.00 ± 8.37 | 97.50 ± 3.06 | 89.02 ± 8.54 |
+| **ResNet-18** | Normal | 84.29 ± 14.18 | 90.00 ± 12.25 | 95.50 ± 4.11 | 86.72 ± 11.72 |
+|  | LA A | 68.23 ± 11.04 | 70.00 ± 7.07 | 91.50 ± 3.79 | 68.87 ± 8.14 |
+|  | LA B | 73.56 ± 19.35 | 62.00 ± 19.24 | 94.50 ± 3.71 | 66.71 ± 18.49 |
+|  | LA C | 72.42 ± 8.31 | 78.00 ± 10.95 | 92.00 ± 3.71 | 74.14 ± 2.44 |
+|  | LA D | 88.22 ± 7.60 | 82.00 ± 10.95 | 97.00 ± 2.09 | 84.34 ± 4.06 |
+
+</details>
+
+---
+
+## Training & Validation Loss Curves
+
+<p align="center">
+  <img src="assets/loss_curves.png" alt="Training and Validation Loss Curves Across Five Models" width="96%"/>
+</p>
+
+> **Figure 1.** Five-fold mean training and validation cross-entropy loss curves over 50 epochs across five networks.
+
+---
+
+## Aggregated Confusion Matrices
+
+<p align="center">
+  <img src="assets/confusion_matrices.png" alt="Aggregated Confusion Matrices of Five Networks" width="96%"/>
+</p>
+
+> **Figure 2.** Five-fold aggregated confusion matrices across the five networks (*n* = 250 validation images per model; 50 per class). Rows represent ground-truth labels and columns represent predicted labels.
+
+---
+
+## Experimental Setup
+
+All configurations are fixed in [`configs/train40_shared_validation_5fold.yaml`](configs/train40_shared_validation_5fold.yaml):
+
+| Component | Configuration |
+| :--- | :--- |
+| **Image Size** | `448 × 448` RGB |
+| **Split Protocol** | Stratified 5-fold CV (`200` train / `50` val per fold; `40 / 10` per class) |
+| **Augmentation** | Horizontal flip (`p=0.5`), rotation (`±180°`), color jitter (`0.5 / 0.5 / 0.5`) |
+| **Optimization** | Cross-Entropy Loss, Adam (`lr=2e-4`, `weight_decay=1e-4`, `batch_size=8`, `50` epochs) |
+| **LR Scheduler** | `ReduceLROnPlateau` on `val_weighted_f1` (`patience=10`, `factor=0.2`) |
+| **Model Selection** | Best validation weighted F1 checkpoint per fold |
+
+---
+
+## Dataset Structure
+
+Due to patient privacy and institutional ethics policies, raw gastroscopic images are not distributed in this repository. Organize your images as follows (details in [`data/README.md`](data/README.md)):
+
+```text
+2026-10-28 RE LA-A+B+C+D+normal/
+├── 正常食管/              # Class 0: Normal
+├── 反流性食管炎LA-A/       # Class 1: LA Grade A
+├── 反流性食管炎LA-B/       # Class 2: LA Grade B
+├── 反流性食管炎LA-C/       # Class 3: LA Grade C
+└── 反流性食管炎LA-D/       # Class 4: LA Grade D
+```
+
+---
+
+## Repository Structure
+
+```text
+LA_Classification/
+├── assets/                     # Paper figures (loss curves & confusion matrices)
+├── configs/                    # Fixed YAML experimental configuration
+├── data/splits/                # Fixed 5-fold CSV splits & RGB normalization stats
+├── scripts/                    # Training, evaluation, and batch execution scripts
+├── src/                        # Models, dataset, transforms, trainer, and metrics
+├── tests/                      # Unit tests
+├── run_shared_validation.py    # One-command 5-fold CV runner
+├── requirements.txt            # Python dependencies
+└── LICENSE                     # MIT License
+```
+
+---
+
+## License
+
+This project is released under the [MIT License](LICENSE).
